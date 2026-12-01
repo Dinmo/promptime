@@ -1,0 +1,6 @@
+{
+  "name": "promptime",
+  "description": "promptime: date and time stamps for your Claude Code conversations",
+  "owner": { "name": "The promptime authors" },
+  "plugins": [{ "name": "promptime", "source": "./" }]
+}

@@ -1,0 +1,9 @@
+# Made by the operating system or an editor
+.DS_Store
+*.log
+
+# Written by Claude Code when it loads the add-on (generated, not source)
+.claude-plugin/types/
+
+# Packed copies for sending by hand
+*.zip

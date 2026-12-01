@@ -1,0 +1,7 @@
+promptime
+Copyright (C) 2026 The promptime authors
+
+promptime is licensed under the GNU General Public License, version 3 (see LICENSE).
+
+promptime ships no third-party components. It runs inside Claude Code, which is not part
+of promptime and is not distributed with it.
