@@ -20,8 +20,9 @@ import type { EngineInterface, Register, RenderNode } from 'claude-code'
 //
 // The time is the one the session's own record (its transcript file) holds
 // for the message, so messages written before this mod was installed are
-// stamped correctly too. Nothing is sent to the model or leaves the computer:
-// the mod only reads that file and draws.
+// stamped correctly too. A message drawn before the record holds it is drawn
+// again, stamped, once it does. Nothing is sent to the model or leaves the
+// computer: the mod only reads that file and draws.
 //
 // The look is meant to be noticed without distracting: no box, small dim
 // text, colour on the name tags alone.
@@ -52,6 +53,8 @@ const claims = new Map<number, Claim>()
 const quietOpenings = new Set<number>()
 /** Ids already looked up in the transcript once, found or not. */
 const lookedUp = new Set<string>()
+/** Ids of rows drawn before the transcript held them: drawn again once it does. */
+const awaited = new Set<string>()
 
 const ROW = /"uuid":"([0-9a-f-]{36})","timestamp":"([^"]+)"/g
 const API_ID = /"id":"(msg_[A-Za-z0-9]+)"/
@@ -67,6 +70,7 @@ const YOU_COLOR = '#3b82f6'
 /** Claude's own orange. */
 const CLAUDE_COLOR = '#d97757'
 
+/** Where the transcript was at the last read. */
 let transcriptPath = ''
 let bytesRead = 0
 let unfinishedLine = ''
@@ -229,31 +233,84 @@ function index(text: string): void {
   }
 }
 
+/** The file's own name: the last part of its path, whichever slash the system uses. */
+const fileName = (path: string) => path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1)
+
+/** Forgets all that was read: what is read next starts a transcript over. */
+function forget(): void {
+  for (const learnt of [times, repeats, counted, toolCalls, replyOf, orderOf, replyStart, claims, quietOpenings, lookedUp]) {
+    learnt.clear()
+  }
+
+  bytesRead = 0
+  unfinishedLine = ''
+  callsSeen = 0
+  lastSide = undefined
+  lastStamp = ''
+}
+
+/**
+ * Takes where the transcript is now.
+ *
+ * The app moves a session's transcript when the session changes folder (one
+ * it started ahead of time and then gave a folder, one entering a worktree):
+ * the file keeps its name, and the reading goes on from where it stopped.
+ * A file of another name is another conversation's, read from its start.
+ */
+function follow(path: string): void {
+  if (transcriptPath !== '' && fileName(path) !== fileName(transcriptPath)) {
+    forget()
+  }
+
+  transcriptPath = path
+}
+
+/**
+ * Has the rows drawn before the transcript held them drawn again, once it
+ * does and what it says gives them a stamp.
+ */
+function settle(): void {
+  let isStampDue = false
+
+  for (const id of awaited) {
+    if (times.has(id) || toolCalls.has(id)) {
+      awaited.delete(id)
+      isStampDue = isStampDue || replyOf.has(id) || (times.has(id) && !repeats.has(id))
+    }
+  }
+
+  if (isStampDue) {
+    redraw()
+  }
+}
+
 /** Reads what the transcript gained since the last read; one read at a time. */
 function readNewRows($: Files): Promise<void> {
   reading = reading
     .then(async () => {
-      if (transcriptPath === '') {
-        transcriptPath = (await $.session.info()).transcriptPath
-      }
+      // Asked at every read: the transcript does not always stay where it was.
+      const path = (await $.session.info()).transcriptPath
 
-      if (transcriptPath === '') {
+      if (path === '') {
         return
       }
 
-      const { size } = await $.fs.stat(transcriptPath)
+      follow(path)
+
+      const { size } = await $.fs.stat(path)
 
       if (size < bytesRead) {
-        bytesRead = 0
-        unfinishedLine = ''
+        forget()
       }
 
       while (bytesRead < size) {
         const length = Math.min(CHUNK_BYTES, size - bytesRead)
 
-        index(await $.fs.read(transcriptPath, { offset: bytesRead, length }))
+        index(await $.fs.read(path, { offset: bytesRead, length }))
         bytesRead += length
       }
+
+      settle()
     })
     .catch(() => undefined)
 
@@ -288,6 +345,10 @@ async function stampTimeOf($: EngineInterface, drawnId: string, side: Side): Pro
     }
   }
 
+  if (!times.has(id)) {
+    awaited.add(id)
+  }
+
   return repeats.has(id) ? undefined : times.get(id)
 }
 
@@ -317,6 +378,12 @@ async function openingTimeOf(
       if (!toolCalls.has(id)) {
         joinOpening(id, now)
       }
+    }
+  }
+
+  for (const id of ids) {
+    if (!toolCalls.has(id) && !replyOf.has(id)) {
+      awaited.add(id)
     }
   }
 
@@ -363,10 +430,20 @@ export const register: Register = on => {
     return next(e)
   }).catch(($, e, next) => next(e))
 
-  on('turn.complete', ($, e, next) => {
+  on('turn.complete', async ($, e, next) => {
+    // A subagent's turn ends inside Claude's own, which goes on.
+    if (e.agentId !== undefined) {
+      return next(e)
+    }
+
     isTurnRunning = false
 
-    return next(e)
+    const ended = await next(e)
+
+    // The turn's rows are written by now: one drawn before its own was is settled.
+    await readNewRows($)
+
+    return ended
   })
 
   on('ui.render', { component: 'UserMessage' }, async ($, e, next) => {

@@ -1,4 +1,5 @@
-import { expect, test } from 'claude-code/testing'
+import { expect, mock, test } from 'claude-code/testing'
+import type { Engine } from 'claude-code/testing'
 
 const PROMPT = '11111111-1111-4111-8111-111111111111'
 const NOTICE = '55555555-5555-4555-8555-555555555555'
@@ -65,90 +66,90 @@ type Surface = (typeof SURFACES)[number]
 
 const CALL = { tool: 'Bash', input: { command: 'ls' }, isRunning: false, isErrored: false, isInterrupted: false }
 
+/** The words of the stamp a mounted row drew, its name tag and its time. */
+const read = async (ui: { find: (q: { type: 'Text'; text: RegExp }) => Promise<{ text: string } | undefined>; unmount: () => Promise<void> }) => {
+  const name = await ui.find({ type: 'Text', text: /^(You|Claude)$/ })
+  const time = await ui.find({ type: 'Text', text: /\d{4}-\d\d-\d\d \d\d:\d\d$/ })
+
+  await ui.unmount()
+
+  return time === undefined ? undefined : `${name?.text ?? ''}|${time.text}`
+}
+
+const ofPrompt = async ($: Engine, surface: Surface, requestId: string, kind: 'sdk' | 'task-notification' = 'sdk') =>
+  read(
+    await $.ui.mount({
+      plugin: 'promptime',
+      surface,
+      component: 'UserMessage',
+      requestId,
+      props: { text: 'hi', origin: { kind }, isExpanded: true },
+    }),
+  )
+
+const ofReply = async ($: Engine, surface: Surface, apiId: string) =>
+  read(
+    await $.ui.mount({
+      plugin: 'promptime',
+      surface,
+      component: 'AssistantMessage',
+      requestId: `${apiId}-t0`,
+      props: { text: 'hello', isFirstOfReply: true },
+    }),
+  )
+
+const ofRow = async ($: Engine, surface: Surface, tool_use_id: string) =>
+  read(
+    await $.ui.mount({
+      plugin: 'promptime',
+      surface,
+      component: 'ToolUse',
+      requestId: tool_use_id,
+      props: { ...CALL, tool_use_id },
+    }),
+  )
+
+const ofGroup = async ($: Engine, surface: Surface, ids: string[]) =>
+  read(
+    await $.ui.mount({
+      plugin: 'promptime',
+      surface,
+      component: 'ToolGroup',
+      requestId: `group:${ids[0]}`,
+      props: { calls: ids.map(tool_use_id => ({ ...CALL, tool_use_id })), isActive: false, isExpanded: false },
+    }),
+  )
+
+// The name tag is a run of its own (it alone is coloured) inside the line.
+const you = (clock: string) => `You|You · ${local(clock)}`
+const claude = (clock: string) => `Claude|Claude · ${local(clock)}`
+
 test('stamps say who and when, once a minute a side', async ($, on) => {
   on('session.info', () => ({ value: { transcriptPath: '/t.jsonl' } }))
   on('fs.stat', () => ({ value: { kind: 'file', size: ROWS.length, mtimeMs: 0, isLink: false } }))
   on('fs.read', () => ({ value: ROWS }))
 
-  /** The words of the stamp a mounted row drew, its name tag and its time. */
-  const read = async (ui: { find: (q: { type: 'Text'; text: RegExp }) => Promise<{ text: string } | undefined>; unmount: () => Promise<void> }) => {
-    const name = await ui.find({ type: 'Text', text: /^(You|Claude)$/ })
-    const time = await ui.find({ type: 'Text', text: /\d{4}-\d\d-\d\d \d\d:\d\d$/ })
-
-    await ui.unmount()
-
-    return time === undefined ? undefined : `${name?.text ?? ''}|${time.text}`
-  }
-
-  const ofPrompt = async (surface: Surface, requestId: string, kind: 'sdk' | 'task-notification' = 'sdk') =>
-    read(
-      await $.ui.mount({
-        plugin: 'promptime',
-        surface,
-        component: 'UserMessage',
-        requestId,
-        props: { text: 'hi', origin: { kind }, isExpanded: true },
-      }),
-    )
-
-  const ofReply = async (surface: Surface, apiId: string) =>
-    read(
-      await $.ui.mount({
-        plugin: 'promptime',
-        surface,
-        component: 'AssistantMessage',
-        requestId: `${apiId}-t0`,
-        props: { text: 'hello', isFirstOfReply: true },
-      }),
-    )
-
-  const ofRow = async (surface: Surface, tool_use_id: string) =>
-    read(
-      await $.ui.mount({
-        plugin: 'promptime',
-        surface,
-        component: 'ToolUse',
-        requestId: tool_use_id,
-        props: { ...CALL, tool_use_id },
-      }),
-    )
-
-  const ofGroup = async (surface: Surface, ids: string[]) =>
-    read(
-      await $.ui.mount({
-        plugin: 'promptime',
-        surface,
-        component: 'ToolGroup',
-        requestId: `group:${ids[0]}`,
-        props: { calls: ids.map(tool_use_id => ({ ...CALL, tool_use_id })), isActive: false, isExpanded: false },
-      }),
-    )
-
-  // The name tag is a run of its own (it alone is coloured) inside the line.
-  const you = (clock: string) => `You|You · ${local(clock)}`
-  const claude = (clock: string) => `Claude|Claude · ${local(clock)}`
-
   for (const surface of SURFACES) {
     const at = <T,>(got: T) => [surface, got]
 
     // Who and when.
-    expect(at(await ofPrompt(surface, PROMPT))).toEqual(at(you('39:00')))
-    expect(at(await ofReply(surface, 'msg_abc123'))).toEqual(at(claude('41:00')))
-    expect(at(await ofPrompt(surface, NOTICE, 'task-notification'))).toEqual(at(`|${local('43:00')}`))
-    expect(at(await ofPrompt(surface, 'unknown-id'))).toEqual(at(undefined))
+    expect(at(await ofPrompt($, surface, PROMPT))).toEqual(at(you('39:00')))
+    expect(at(await ofReply($, surface, 'msg_abc123'))).toEqual(at(claude('41:00')))
+    expect(at(await ofPrompt($, surface, NOTICE, 'task-notification'))).toEqual(at(`|${local('43:00')}`))
+    expect(at(await ofPrompt($, surface, 'unknown-id'))).toEqual(at(undefined))
 
     // Several parts of one reply in one minute: the first alone is stamped.
-    expect(at(await ofReply(surface, 'msg_jkl'))).toEqual(at(claude('52:30')))
-    expect(at(await ofReply(surface, 'msg_mno'))).toEqual(at(undefined))
-    expect(at(await ofReply(surface, 'msg_pqr'))).toEqual(at(claude('53:10')))
+    expect(at(await ofReply($, surface, 'msg_jkl'))).toEqual(at(claude('52:30')))
+    expect(at(await ofReply($, surface, 'msg_mno'))).toEqual(at(undefined))
+    expect(at(await ofReply($, surface, 'msg_pqr'))).toEqual(at(claude('53:10')))
 
     // A prompt and its reply in that same minute each keep theirs.
-    expect(at(await ofPrompt(surface, PROMPT_5))).toEqual(at(you('53:20')))
-    expect(at(await ofReply(surface, 'msg_stu'))).toEqual(at(claude('53:40')))
+    expect(at(await ofPrompt($, surface, PROMPT_5))).toEqual(at(you('53:20')))
+    expect(at(await ofReply($, surface, 'msg_stu'))).toEqual(at(claude('53:40')))
 
     // Two prompts in one minute: one stamp.
-    expect(at(await ofPrompt(surface, PROMPT_6))).toEqual(at(you('54:00')))
-    expect(at(await ofPrompt(surface, PROMPT_7))).toEqual(at(undefined))
+    expect(at(await ofPrompt($, surface, PROMPT_6))).toEqual(at(you('54:00')))
+    expect(at(await ofPrompt($, surface, PROMPT_7))).toEqual(at(undefined))
   }
 
   // A reply that opens with tool calls and has no text: its first row drawn
@@ -156,26 +157,26 @@ test('stamps say who and when, once a minute a side', async ($, on) => {
   for (const surface of SURFACES) {
     const at = <T,>(got: T) => [surface, got]
 
-    expect(at(await ofRow(surface, 'toolu_first'))).toEqual(at(claude('44:00')))
-    expect(at(await ofRow(surface, 'toolu_second'))).toEqual(at(undefined))
-    expect(at(await ofRow(surface, 'toolu_late'))).toEqual(at(undefined))
+    expect(at(await ofRow($, surface, 'toolu_first'))).toEqual(at(claude('44:00')))
+    expect(at(await ofRow($, surface, 'toolu_second'))).toEqual(at(undefined))
+    expect(at(await ofRow($, surface, 'toolu_late'))).toEqual(at(undefined))
   }
 
   for (const surface of SURFACES) {
     const at = <T,>(got: T) => [surface, got]
 
     // Folded into one line: the line carries it, and its rows then do not.
-    expect(at(await ofGroup(surface, ['toolu_first', 'toolu_second']))).toEqual(at(claude('44:00')))
-    expect(at(await ofRow(surface, 'toolu_first'))).toEqual(at(undefined))
+    expect(at(await ofGroup($, surface, ['toolu_first', 'toolu_second']))).toEqual(at(claude('44:00')))
+    expect(at(await ofRow($, surface, 'toolu_first'))).toEqual(at(undefined))
 
     // The first call is one the app hides, and the text comes minutes later:
     // the line that is drawn says when the reply began.
-    expect(at(await ofGroup(surface, ['toolu_shown']))).toEqual(at(claude('48:00')))
-    expect(at(await ofReply(surface, 'msg_ghi789'))).toEqual(at(claude('50:00')))
-    expect(at(await ofGroup(surface, ['toolu_after_text']))).toEqual(at(undefined))
+    expect(at(await ofGroup($, surface, ['toolu_shown']))).toEqual(at(claude('48:00')))
+    expect(at(await ofReply($, surface, 'msg_ghi789'))).toEqual(at(claude('50:00')))
+    expect(at(await ofGroup($, surface, ['toolu_after_text']))).toEqual(at(undefined))
 
     // The text comes within the minute the reply began: its stamp says it.
-    expect(at(await ofGroup(surface, ['toolu_quick']))).toEqual(at(undefined))
+    expect(at(await ofGroup($, surface, ['toolu_quick']))).toEqual(at(undefined))
   }
 })
 
@@ -213,4 +214,124 @@ test('a row another copy of promptime already stamped is left as it is', async (
     expect([surface, await ui.find({ type: 'Text', text: /^Claude$/ })]).toEqual([surface, undefined])
     await ui.unmount()
   }
+})
+
+test('a message drawn before the transcript held it is drawn again, stamped, once it does', async ($, on) => {
+  const ASKED = '51515151-5151-4515-8515-515151515151'
+  const rows = [
+    prompt('30:00', ASKED),
+    text('30:30', 'msg_early'),
+    prompt('32:00'),
+    call('32:10', 'msg_tools', 'toolu_early'),
+    '',
+  ].join('\n')
+  let written = 0
+  let redraws = 0
+
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('session.info', () => ({ value: { transcriptPath: '/late.jsonl' } }))
+  on('fs.stat', () => ({ value: { kind: 'file', size: written, mtimeMs: 0, isLink: false } }))
+  on('fs.read', (_, e) => ({ value: rows.slice(e.offset ?? 0, written) }))
+  on('ui.invalidate', () => {
+    redraws++
+
+    return { value: undefined }
+  })
+
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  // No turn is known to be running (the app loads the mod anew when it gives
+  // a session it started ahead of time its folder, the first prompt already
+  // sent), and the rows are drawn before the transcript holds them: no stamp.
+  expect(await ofReply($, 'desktop', 'msg_early')).toBe(undefined)
+  expect(await ofRow($, 'desktop', 'toolu_early')).toBe(undefined)
+  expect(redraws).toBe(0)
+
+  // The next row drawn has the transcript read, which by now holds them all.
+  written = rows.length
+  expect(await ofPrompt($, 'desktop', ASKED)).toBe(you('30:00'))
+  expect(redraws).toBe(1)
+  expect(await ofReply($, 'desktop', 'msg_early')).toBe(claude('30:30'))
+  expect(await ofRow($, 'desktop', 'toolu_early')).toBe(claude('32:10'))
+})
+
+test('the transcript is found again after the app moves the session to another folder', async ($, on) => {
+  const ASKED = '21212121-2121-4212-8212-212121212121'
+  const moved = [prompt('10:00', ASKED), text('10:30', 'msg_moved'), ''].join('\n')
+
+  // The desktop app keeps a session ready in a folder of its own, and moves
+  // it, transcript and all, to the folder the person works in at the first
+  // prompt: only there is the transcript written.
+  let folder = '/spare'
+
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('session.info', () => ({ value: { transcriptPath: `${folder}/s.jsonl` } }))
+  on('fs.stat', (_, e) => ({
+    value: { kind: 'file', size: e.path === '/work/s.jsonl' ? moved.length : 0, mtimeMs: 0, isLink: false },
+  }))
+  on('fs.read', () => ({ value: moved }))
+
+  await $.session.start({ cwd: '/spare', surface: 'desktop', isInteractive: true })
+  folder = '/work'
+
+  for (const surface of SURFACES) {
+    expect([surface, await ofPrompt($, surface, ASKED)]).toEqual([surface, you('10:00')])
+    expect([surface, await ofReply($, surface, 'msg_moved')]).toEqual([surface, claude('10:30')])
+  }
+})
+
+test("a moved transcript is read on from where the reading stopped, another conversation's from its start", async ($, on) => {
+  const FIRST = '31313131-3131-4313-8313-313131313131'
+  const NEXT = '41414141-4141-4414-8414-414141414141'
+  const begun = [prompt('20:00'), text('20:30', 'msg_begun'), ''].join('\n')
+  // The same conversation after a move, a prompt longer; Claude has not answered it.
+  const grown = begun + [prompt('22:00', FIRST), ''].join('\n')
+  // The person cleared the conversation and asked again within that minute.
+  const cleared = [prompt('22:20', NEXT), text('22:40', 'msg_cleared'), text('23:00', 'msg_later'), ''].join('\n')
+  const files: Record<string, string> = { '/one/a.jsonl': begun, '/two/a.jsonl': grown, '/two/b.jsonl': cleared }
+  const reads: string[] = []
+  let path = '/one/a.jsonl'
+
+  on('session.info', () => ({ value: { transcriptPath: path } }))
+  on('fs.stat', (_, e) => ({ value: { kind: 'file', size: (files[e.path] ?? '').length, mtimeMs: 0, isLink: false } }))
+  on('fs.read', (_, e) => {
+    const from = e.offset ?? 0
+
+    reads.push(`${e.path} from ${from === 0 ? 'its start' : from === begun.length ? 'where it stopped' : from}`)
+
+    return { value: (files[e.path] ?? '').slice(from, from + (e.length ?? Infinity)) }
+  })
+
+  expect(await ofReply($, 'desktop', 'msg_begun')).toBe(claude('20:30'))
+
+  // Moved: the file kept its name, and no row is read a second time.
+  path = '/two/a.jsonl'
+  expect(await ofPrompt($, 'desktop', FIRST)).toBe(you('22:00'))
+
+  // Another file: every row is new, and its first message is stamped though
+  // the last conversation's last stamp was the same side's, the same minute.
+  path = '/two/b.jsonl'
+  expect(await ofPrompt($, 'desktop', NEXT)).toBe(you('22:20'))
+  expect(await ofReply($, 'desktop', 'msg_cleared')).toBe(claude('22:40'))
+  expect(await ofReply($, 'desktop', 'msg_begun')).toBe(undefined)
+
+  expect(reads).toEqual(['/one/a.jsonl from its start', '/two/a.jsonl from where it stopped', '/two/b.jsonl from its start'])
+})
+
+test("a subagent's turn ending leaves Claude's own turn running", async ($, on) => {
+  // No transcript on this machine: a message's time is the moment it is drawn,
+  // while a turn runs.
+  mock.clock(on, { now: Date.parse('2026-12-01T11:35:00.000Z') })
+  on('session.info', () => ({ value: { transcriptPath: '' } }))
+  on('prompt.submit', (_, e) => ({ text: e.text }))
+  on('turn.complete', () => ({ text: '' }))
+
+  const ended = { answer: '', durationMs: 1, isAborted: false, turnId: 'turn-1', reason: 'answer' } as const
+
+  await $.prompt.submit({ text: 'hi', wait: false, origin: { kind: 'sdk' } })
+  await $.turn.complete({ ...ended, agentId: 'agent-1' })
+  expect(await ofReply($, 'desktop', 'msg_during')).toBe(claude('35:00'))
+
+  await $.turn.complete(ended)
+  expect(await ofReply($, 'desktop', 'msg_after')).toBe(undefined)
 })

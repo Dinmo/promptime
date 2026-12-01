@@ -2,6 +2,12 @@
 
 All notable changes to promptime. Versions follow `MAJOR.MINOR.PATCH`.
 
+## 1.0.2, 2026-12-01
+
+- **The first reply of a new session is stamped.** The desktop app can start a session ahead of time and give it its folder at the first prompt. The first reply could then be drawn before the session's record held its time, and it stayed without a stamp. A message drawn early now gets its stamp as soon as the record holds it.
+- **Stamps keep working after a session changes folder.** The app moves a session's record along with the session (entering a worktree, say). promptime now asks where the record is each time it reads, and no longer looks in the old place.
+- A subagent finishing its work no longer makes promptime think Claude's own turn has ended.
+
 ## 1.0.1, 2026-12-01
 
 - **No double stamps.** If promptime ends up loaded twice (installed from the Plugins menu and also from a folder, say), each message is still stamped once: a copy that finds another copy's stamp on a message leaves it as it is.

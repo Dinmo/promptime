@@ -22,7 +22,7 @@ The build passes. Two warnings are left, both in the tests.
 
 It is made to be noticed without distracting: no boxes, small grey text, colour on the name tags only.
 
-**Status: 1.0.1.** It runs wherever Claude Code shows a conversation: the Claude desktop app (Code tab) on macOS, Windows and Linux, and also the terminal, VS Code and mobile. What has been checked, and how, is under [Good to know](#good-to-know).
+**Status: 1.0.2.** It runs wherever Claude Code shows a conversation: the Claude desktop app (Code tab) on macOS, Windows and Linux, and also the terminal, VS Code and mobile. What has been checked, and how, is under [Good to know](#good-to-know).
 
 ## What to expect
 
