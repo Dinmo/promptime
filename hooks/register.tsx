@@ -1,5 +1,8 @@
 import type { EngineInterface, Register } from 'claude-code'
 
+// promptime — Created by Dinmo · a Yours Truly project.
+// © 2026 Dinmo (Yours Truly). GNU GPL-3.0 (see LICENSE).
+//
 // Shows who and when above the messages, as one small quiet line.
 //
 //   Your own prompts:  "You · 2026-12-01 13:40", on the right, "You" in blue.

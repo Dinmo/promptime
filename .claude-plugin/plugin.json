@@ -2,7 +2,7 @@
   "name": "promptime",
   "version": "1.0.0",
   "description": "Shows who wrote each message and when, as one small quiet line above it",
-  "author": { "name": "The promptime authors" },
+  "author": { "name": "Dinmo (Yours Truly)" },
   "license": "GPL-3.0-only",
   "repository": "https://github.com/Dinmo/promptime"
 }
