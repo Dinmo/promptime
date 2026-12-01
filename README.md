@@ -1,8 +1,10 @@
 # promptime
 
+[![Check](https://github.com/Dinmo/promptime/actions/workflows/check.yml/badge.svg)](https://github.com/Dinmo/promptime/actions/workflows/check.yml)
+
 Date and time stamps for your Claude Code conversations.
 
-promptime is an add-on (a "mod") for Claude Code. It puts one small, quiet line above each message that says who wrote it and when:
+promptime is an add-on (a "mod") for Claude Code, for macOS, Windows and Linux. It puts one small, quiet line above each message that says who wrote it and when. An illustration of the layout:
 
 ```text
                                                   You · 2026-12-01 13:40
@@ -20,7 +22,7 @@ The build passes. Two warnings are left, both in the tests.
 
 It is made to be noticed without distracting: no boxes, small grey text, colour on the name tags only.
 
-**Status: 1.0.0**, the first release. Made for and checked in the Claude desktop app (Code tab) on macOS. See [Good to know](#good-to-know).
+**Status: 1.0.1.** It runs wherever Claude Code shows a conversation: the Claude desktop app (Code tab) on macOS, Windows and Linux, and also the terminal, VS Code and mobile. What has been checked, and how, is under [Good to know](#good-to-know).
 
 ## What to expect
 
@@ -31,7 +33,7 @@ It is made to be noticed without distracting: no boxes, small grey text, colour 
 
 ## Install
 
-**In the Claude desktop app:** click **+** next to the prompt box, then **Plugins**, then **Add marketplace** with `Dinmo/promptime`, then **Add plugin**.
+**In the Claude desktop app:** click **+** next to the prompt box, then **Plugins** (some versions say **Add plugins**), add the marketplace `Dinmo/promptime`, then add the plugin **promptime**. The menu's exact words differ a little between app versions.
 
 **In a Claude Code terminal session**, at the prompt:
 
@@ -49,11 +51,15 @@ claude plugin install promptime --marketplace Dinmo/promptime
 
 Sessions pick promptime up the next time they start.
 
+Installed it twice by accident, once from the Plugins menu and once by hand? Nothing breaks: promptime notices a stamp that another copy of itself drew and never adds a second one.
+
 ### Install by hand
+
+`~` below means your home folder: `/Users/<you>` on macOS, `/home/<you>` on Linux, `C:\Users\<you>` on Windows (so `~/.claude` is `C:\Users\<you>\.claude` there).
 
 1. Download this repository (the green **Code** button on GitHub, then **Download ZIP**) and unzip it.
 2. Put the folder at `~/.claude/mods/promptime` (make the `mods` folder if it is not there).
-3. Open `~/.claude/settings.json` (make it if it is not there) and add the `env` line below. Keep whatever else the file already holds.
+3. Open `~/.claude/settings.json` (make it if it is not there) and add the `env` line below, written exactly like this on every system, forward slashes included. Keep whatever else the file already holds.
 
    ```json
    {
@@ -74,7 +80,10 @@ promptime runs on your computer only. It reads the session's own transcript file
 
 ## Good to know
 
-- Checked by eye in the Claude desktop app on macOS, in dark mode, with Claude Code 2.1.330. It also draws in the terminal, VS Code and mobile, and in light mode, but the look there has not been checked by eye.
+- **Checked automatically on Linux, Windows and macOS.** Every change runs Claude Code's own validator, promptime's tests, and a load of the add-on from a folder, on all three systems. The badge at the top of this page shows the latest result.
+- **Checked by eye in the desktop app on macOS, in dark mode.** The app draws conversations the same way on Windows and Linux, but the look there, in light mode, in the terminal, in VS Code and on mobile has not been confirmed by eye yet. If something looks off for you, please open an issue with a screenshot.
+- **Needs a Claude Code that runs add-ons:** version 2.1.287 or later (desktop app 2.1.286 or later). promptime is built with 2.1.330.
+- **Not in the desktop app's WSL sessions:** Claude Code does not run plugins there.
 - The short progress summaries the app sometimes shows between tool lines carry no stamp: the session's record holds no time for them.
 - A message that arrives while you watch is stamped with the time it starts to appear. After a restart it shows the time the record holds, which can be a minute later for a long message.
 - The add-on API of Claude Code is early access, and promptime leans on how Claude Code stores sessions today. If an update changes either, the stamps may stop showing until promptime is updated. Nothing else is affected: without a stamp, a message is simply drawn as usual.

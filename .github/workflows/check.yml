@@ -1,0 +1,53 @@
+# Checks promptime on Linux, Windows and macOS each time the code changes:
+# Claude Code's own validator, the add-on's tests, and that Claude Code loads
+# the add-on from a folder the way the README's "Install by hand" describes.
+
+name: Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Claude Code
+        run: npm install --global @anthropic-ai/claude-code
+
+      - name: Claude Code version
+        run: claude --version
+
+      - name: Validate the add-on
+        run: claude plugin validate .
+
+      - name: Run the add-on's tests
+        run: claude plugin test .
+
+      - name: Load it from a folder, as "Install by hand" says
+        run: |
+          mkdir -p "$HOME/.claude/mods/promptime"
+          cp -R .claude-plugin hooks "$HOME/.claude/mods/promptime/"
+          printf '%s\n' '{ "env": { "CLAUDE_CODE_PLUGIN_DIRS": "~/.claude/mods/promptime" } }' > "$HOME/.claude/settings.json"
+          claude plugin list | tee "$RUNNER_TEMP/plugins.txt"
+          grep -q "promptime" "$RUNNER_TEMP/plugins.txt"
+          grep -q "loaded" "$RUNNER_TEMP/plugins.txt"

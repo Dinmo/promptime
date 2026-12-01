@@ -2,6 +2,12 @@
 
 All notable changes to promptime. Versions follow `MAJOR.MINOR.PATCH`.
 
+## 1.0.1, 2026-12-01
+
+- **No double stamps.** If promptime ends up loaded twice (installed from the Plugins menu and also from a folder, say), each message is still stamped once: a copy that finds another copy's stamp on a message leaves it as it is.
+- **Checked on Linux, Windows and macOS.** Every change now runs Claude Code's validator, promptime's tests and a load from a folder on all three systems.
+- The README says what runs where, and how to install by hand on Windows.
+
 ## 1.0.0, 2026-12-01
 
 The first open-source release (GPL-3.0).

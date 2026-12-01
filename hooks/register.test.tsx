@@ -178,3 +178,39 @@ test('stamps say who and when, once a minute a side', async ($, on) => {
     expect(at(await ofGroup(surface, ['toolu_quick']))).toEqual(at(undefined))
   }
 })
+
+test('a row another copy of promptime already stamped is left as it is', async ($, on) => {
+  on('session.info', () => ({ value: { transcriptPath: '/t.jsonl' } }))
+  on('fs.stat', () => ({ value: { kind: 'file', size: ROWS.length, mtimeMs: 0, isLink: false } }))
+  on('fs.read', () => ({ value: ROWS }))
+
+  // What sits beneath the plugin here stands for a second copy of it, nearer
+  // the app: it has drawn its stamp as one run of text.
+  on('ui.render', { component: 'AssistantMessage' }, ($$, e) => {
+    const { Box, Text } = $$.ui.resolve(e)
+
+    return (
+      <Box flexDirection="column">
+        <Text>{`Claude · ${local('41:00')}`}</Text>
+      </Box>
+    )
+  })
+
+  for (const surface of SURFACES) {
+    const ui = await $.ui.mount({
+      plugin: 'promptime',
+      surface,
+      component: 'AssistantMessage',
+      requestId: 'msg_abc123-t0',
+      props: { text: 'hello', isFirstOfReply: true },
+    })
+
+    // The other copy's stamp is there, and this copy added no name tag of its own.
+    expect([surface, (await ui.find({ type: 'Text', text: /\d\d:\d\d$/ }))?.text]).toEqual([
+      surface,
+      `Claude · ${local('41:00')}`,
+    ])
+    expect([surface, await ui.find({ type: 'Text', text: /^Claude$/ })]).toEqual([surface, undefined])
+    await ui.unmount()
+  }
+})

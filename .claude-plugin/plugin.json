@@ -1,6 +1,6 @@
 {
   "name": "promptime",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Shows who wrote each message and when, as one small quiet line above it",
   "author": { "name": "Dinmo (Yours Truly)" },
   "license": "GPL-3.0-only",

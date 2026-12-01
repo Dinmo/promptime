@@ -1,4 +1,4 @@
-import type { EngineInterface, Register } from 'claude-code'
+import type { EngineInterface, Register, RenderNode } from 'claude-code'
 
 // promptime — Created by Dinmo · a Yours Truly project.
 // © 2026 Dinmo (Yours Truly). GNU GPL-3.0 (see LICENSE).
@@ -92,6 +92,24 @@ function stamp(at: number): string {
   const d = new Date(at)
 
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`
+}
+
+/** A stamp as `stamp` writes it, ending a run of text. */
+const STAMPED = /\d{4}-\d\d-\d\d \d\d:\d\d$/
+
+/**
+ * Whether a row as drawn so far already carries a stamp.
+ *
+ * It does when promptime is loaded twice (installed from a marketplace and
+ * also from a folder, say): the copy nearer the app draws first, and this one
+ * then leaves the row as it is, so no message is ever stamped twice.
+ */
+function isStamped(node: RenderNode): boolean {
+  if (typeof node === 'string') {
+    return STAMPED.test(node)
+  }
+
+  return 'children' in node && (node.children ?? []).some(isStamped)
 }
 
 /** Whether a stamp for `side` at `at` would repeat the last one written. */
@@ -360,6 +378,12 @@ export const register: Register = on => {
       return next(e)
     }
 
+    const row = await next(e)
+
+    if (isStamped(row)) {
+      return row
+    }
+
     const { Box, Text } = $.ui.resolve(e)
 
     if (!isOwnPrompt) {
@@ -368,7 +392,7 @@ export const register: Register = on => {
           <Text dimColor size="caption">
             {stamp(at)}
           </Text>
-          {await next(e)}
+          {row}
         </Box>
       )
     }
@@ -383,7 +407,7 @@ export const register: Register = on => {
             <Text dimColor>{` · ${stamp(at)}`}</Text>
           </Text>
         </Box>
-        {await next(e)}
+        {row}
       </Box>
     )
   })
@@ -393,6 +417,12 @@ export const register: Register = on => {
 
     if (at === undefined) {
       return next(e)
+    }
+
+    const row = await next(e)
+
+    if (isStamped(row)) {
+      return row
     }
 
     const { Box, Text } = $.ui.resolve(e)
@@ -405,7 +435,7 @@ export const register: Register = on => {
           </Text>
           <Text dimColor>{` · ${stamp(at)}`}</Text>
         </Text>
-        {await next(e)}
+        {row}
       </Box>
     )
   })
@@ -419,27 +449,10 @@ export const register: Register = on => {
       return next(e)
     }
 
-    const { Box, Text } = $.ui.resolve(e)
+    const row = await next(e)
 
-    return (
-      <Box flexDirection="column">
-        <Text size="caption">
-          <Text color={CLAUDE_COLOR} weight="medium">
-            Claude
-          </Text>
-          <Text dimColor>{` · ${stamp(at)}`}</Text>
-        </Text>
-        {await next(e)}
-      </Box>
-    )
-  })
-
-  // A tool call drawn as a row of its own.
-  on('ui.render', { component: 'ToolUse' }, async ($, e, next) => {
-    const at = await openingTimeOf($, e.requestId, [e.requestId], false)
-
-    if (at === undefined) {
-      return next(e)
+    if (isStamped(row)) {
+      return row
     }
 
     const { Box, Text } = $.ui.resolve(e)
@@ -452,7 +465,36 @@ export const register: Register = on => {
           </Text>
           <Text dimColor>{` · ${stamp(at)}`}</Text>
         </Text>
-        {await next(e)}
+        {row}
+      </Box>
+    )
+  })
+
+  // A tool call drawn as a row of its own.
+  on('ui.render', { component: 'ToolUse' }, async ($, e, next) => {
+    const at = await openingTimeOf($, e.requestId, [e.requestId], false)
+
+    if (at === undefined) {
+      return next(e)
+    }
+
+    const row = await next(e)
+
+    if (isStamped(row)) {
+      return row
+    }
+
+    const { Box, Text } = $.ui.resolve(e)
+
+    return (
+      <Box flexDirection="column">
+        <Text size="caption">
+          <Text color={CLAUDE_COLOR} weight="medium">
+            Claude
+          </Text>
+          <Text dimColor>{` · ${stamp(at)}`}</Text>
+        </Text>
+        {row}
       </Box>
     )
   })
