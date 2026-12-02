@@ -2,6 +2,13 @@
 
 All notable changes to promptime. Versions follow `MAJOR.MINOR.PATCH`.
 
+## 1.0.3, 2026-12-02
+
+- **The name is on the outer side of each stamp.** Your prompts now read `2026-12-01 13:40 · You`, with "You" at the right end, mirroring `Claude · 2026-12-01 13:41` on the left.
+- **A prompt's stamp ends level with the right edge of its bubble.** Before, it stopped a little short of it.
+- A stamp drawn by an earlier version is still recognised, so two copies of different versions never stamp a message twice.
+- New tests hold every drawing to one rule: the app's own row is never wrapped, padded, moved or resized.
+
 ## 1.0.2, 2026-12-01
 
 - **The first reply of a new session is stamped.** The desktop app can start a session ahead of time and give it its folder at the first prompt. The first reply could then be drawn before the session's record held its time, and it stayed without a stamp. A message drawn early now gets its stamp as soon as the record holds it.

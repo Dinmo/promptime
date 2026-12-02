@@ -5,9 +5,22 @@ import type { EngineInterface, Register, RenderNode } from 'claude-code'
 //
 // Shows who and when above the messages, as one small quiet line.
 //
-//   Your own prompts:  "You · 2026-12-01 13:40", on the right, "You" in blue.
+//   Your own prompts:  "2026-12-01 13:40 · You", on the right, "You" in blue.
 //   Claude's replies:  "Claude · 2026-12-01 13:41", on the left, "Claude" in
 //                      Claude's orange.
+//
+// The name tag is on the outer side of each stamp, the side the stamp sits on.
+// A prompt's stamp ends flush with the right edge of the prompt's bubble.
+//
+// How a stamp is drawn, and what must not change (the tests hold it):
+// the hook answers ONE column Box whose direct children are the stamp's own
+// line and the app's own row (what `next(e)` gave), in that order. The app's
+// row is never put inside another Box and never given padding, margins, a
+// width or a position: the app lays a prompt's bubble out against the full
+// width of the row, and a Box of its own (a row by default) takes that away,
+// which throws the bubble to the left and squeezes it. Nothing is drawn past
+// the row's edges either: the app cuts it off there. A stamp is placed with
+// `justifyContent` on its own line, and nothing else.
 //   Notices from background tasks and other sessions: the time alone, left.
 //
 // One stamp per minute per side: a message whose stamp would repeat the one
@@ -98,8 +111,13 @@ function stamp(at: number): string {
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`
 }
 
-/** A stamp as `stamp` writes it, ending a run of text. */
-const STAMPED = /\d{4}-\d\d-\d\d \d\d:\d\d$/
+/**
+ * A stamp as `stamp` writes it in a run of text: alone (a notice's, and a
+ * prompt's since 1.0.3), after a name tag's dot (" · 2026-12-01 13:41": a
+ * reply's, and a prompt's up to 1.0.2), or before one ("2026-12-01 13:40 · "),
+ * should a copy draw its whole line as one run.
+ */
+const STAMPED = /(?:^| · )\d{4}-\d\d-\d\d \d\d:\d\d(?: · |$)/
 
 /**
  * Whether a row as drawn so far already carries a stamp.
@@ -476,12 +494,13 @@ export const register: Register = on => {
 
     return (
       <Box flexDirection="column">
-        <Box flexDirection="row" justifyContent="flex-end" paddingRight={1}>
+        <Box flexDirection="row" justifyContent="flex-end">
           <Text size="caption">
+            <Text dimColor>{stamp(at)}</Text>
+            <Text dimColor>{' · '}</Text>
             <Text color={YOU_COLOR} weight="medium">
               You
             </Text>
-            <Text dimColor>{` · ${stamp(at)}`}</Text>
           </Text>
         </Box>
         {row}

@@ -4,25 +4,17 @@
 
 Date and time stamps for your Claude Code conversations.
 
-promptime is an add-on (a "mod") for Claude Code, for macOS, Windows and Linux. It puts one small, quiet line above each message that says who wrote it and when. An illustration of the layout:
+promptime is an add-on (a "mod") for Claude Code, for macOS, Windows and Linux. It puts one small, quiet line above each message that says who wrote it and when. In the Claude desktop app it looks like this:
 
-```text
-                                                  You · 2026-12-01 13:40
-                                          ┌────────────────────────────┐
-                                          │ Can you check the build?   │
-                                          └────────────────────────────┘
+<img src="docs/screenshot.png" width="776" alt="A conversation in the Claude desktop app. Above the prompt, on the right: 2026-12-01 17:03 · You. Above Claude's reply, on the left: Claude · 2026-12-01 17:03.">
 
-Claude · 2026-12-01 13:41
-The build passes. Two warnings are left, both in the tests.
-```
-
-- **Your prompts:** on the right, "You" in blue.
-- **Claude's replies:** on the left, "Claude" in orange.
+- **Your prompts:** on the right, the time and then "You" in blue.
+- **Claude's replies:** on the left, "Claude" in orange and then the time.
 - **Notices** from background tasks and other sessions: the time alone, on the left.
 
 It is made to be noticed without distracting: no boxes, small grey text, colour on the name tags only.
 
-**Status: 1.0.2.** It runs wherever Claude Code shows a conversation: the Claude desktop app (Code tab) on macOS, Windows and Linux, and also the terminal, VS Code and mobile. What has been checked, and how, is under [Good to know](#good-to-know).
+**Status: 1.0.3.** It runs wherever Claude Code shows a conversation: the Claude desktop app (Code tab) on macOS, Windows and Linux, and also the terminal, VS Code and mobile. What has been checked, and how, is under [Good to know](#good-to-know).
 
 ## What to expect
 

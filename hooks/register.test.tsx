@@ -69,7 +69,7 @@ const CALL = { tool: 'Bash', input: { command: 'ls' }, isRunning: false, isError
 /** The words of the stamp a mounted row drew, its name tag and its time. */
 const read = async (ui: { find: (q: { type: 'Text'; text: RegExp }) => Promise<{ text: string } | undefined>; unmount: () => Promise<void> }) => {
   const name = await ui.find({ type: 'Text', text: /^(You|Claude)$/ })
-  const time = await ui.find({ type: 'Text', text: /\d{4}-\d\d-\d\d \d\d:\d\d$/ })
+  const time = await ui.find({ type: 'Text', text: /\d{4}-\d\d-\d\d \d\d:\d\d(?: · You)?$/ })
 
   await ui.unmount()
 
@@ -121,7 +121,7 @@ const ofGroup = async ($: Engine, surface: Surface, ids: string[]) =>
   )
 
 // The name tag is a run of its own (it alone is coloured) inside the line.
-const you = (clock: string) => `You|You · ${local(clock)}`
+const you = (clock: string) => `You|${local(clock)} · You`
 const claude = (clock: string) => `Claude|Claude · ${local(clock)}`
 
 test('stamps say who and when, once a minute a side', async ($, on) => {
@@ -334,4 +334,210 @@ test("a subagent's turn ending leaves Claude's own turn running", async ($, on) 
 
   await $.turn.complete(ended)
   expect(await ofReply($, 'desktop', 'msg_after')).toBe(undefined)
+})
+
+/**
+ * What every drawing must hold, whatever it shows. The app lays its own row
+ * out against the full width of the row's place: put inside a Box of its own,
+ * padded, given margins, a width or a position, a prompt's bubble loses its
+ * side and its width, and what is drawn past the row's edge is cut off. So a
+ * drawing is the app's row alone, or ONE column Box holding the stamp's line
+ * and then the app's row, with nothing anywhere that moves, sizes or clips.
+ */
+type Drawn = { type: string; props?: Record<string, unknown>; children?: unknown[] }
+
+const MOVES_SIZES_OR_CLIPS =
+  /^(margin|padding|gap$|rowGap$|columnGap$|position$|top$|left$|right$|bottom$|width$|height$|minWidth$|minHeight$|overflow|display$|alignItems$|alignSelf$|flexGrow$|flexShrink$|flexWrap$)/
+
+const isElement = (node: unknown): node is Drawn => typeof node === 'object' && node !== null && 'type' in node
+const isAppRow = (node: unknown) => isElement(node) && node.type === 'engine'
+
+function faults(tree: unknown): string[] {
+  if (isAppRow(tree)) {
+    return []
+  }
+
+  if (!isElement(tree) || tree.type !== 'Box') {
+    return ['the drawing is neither the app\'s row nor a Box']
+  }
+
+  const found: string[] = []
+  const children = tree.children ?? []
+
+  if (JSON.stringify(tree.props) !== JSON.stringify({ flexDirection: 'column' })) {
+    found.push(`the outer Box has more than its direction: ${JSON.stringify(tree.props)}`)
+  }
+
+  if (children.filter(isAppRow).length !== 1 || !isAppRow(children[children.length - 1])) {
+    found.push('the app\'s row is not the one last direct child of the outer Box')
+  }
+
+  const walk = (node: unknown, isOuter: boolean): void => {
+    if (!isElement(node)) {
+      return
+    }
+
+    if (!isOuter && isAppRow(node)) {
+      found.push('the app\'s row is inside a Box of its own')
+    }
+
+    for (const [name, value] of Object.entries(node.props ?? {})) {
+      if (MOVES_SIZES_OR_CLIPS.test(name)) {
+        found.push(`${node.type} has ${name}`)
+      }
+
+      if (typeof value === 'number' && value < 0) {
+        found.push(`${node.type} has a negative ${name}`)
+      }
+    }
+
+    for (const child of node.children ?? []) {
+      walk(child, false)
+    }
+  }
+
+  for (const child of children.slice(0, -1)) {
+    walk(child, false)
+  }
+
+  return found
+}
+
+test('no drawing moves, sizes, wraps or clips the app\'s own row', async ($, on) => {
+  on('session.info', () => ({ value: { transcriptPath: '/t.jsonl' } }))
+  on('fs.stat', () => ({ value: { kind: 'file', size: ROWS.length, mtimeMs: 0, isLink: false } }))
+  on('fs.read', () => ({ value: ROWS }))
+
+  for (const surface of SURFACES) {
+    const at = { plugin: 'promptime', surface } as const
+    const drawings = {
+      'a prompt': await $.ui.mount({
+        ...at,
+        component: 'UserMessage',
+        requestId: PROMPT,
+        props: { text: 'hi', origin: { kind: 'sdk' }, isExpanded: true },
+      }),
+      'a prompt with no time': await $.ui.mount({
+        ...at,
+        component: 'UserMessage',
+        requestId: 'unknown-id',
+        props: { text: 'hi', origin: { kind: 'sdk' }, isExpanded: true },
+      }),
+      'a notice': await $.ui.mount({
+        ...at,
+        component: 'UserMessage',
+        requestId: NOTICE,
+        props: { text: 'done', origin: { kind: 'task-notification' }, isExpanded: true },
+      }),
+      'a reply': await $.ui.mount({
+        ...at,
+        component: 'AssistantMessage',
+        requestId: 'msg_abc123-t0',
+        props: { text: 'hello', isFirstOfReply: true },
+      }),
+      'a folded tool line': await $.ui.mount({
+        ...at,
+        component: 'ToolGroup',
+        requestId: 'group:toolu_first',
+        props: {
+          calls: ['toolu_first', 'toolu_second'].map(tool_use_id => ({ ...CALL, tool_use_id })),
+          isActive: false,
+          isExpanded: false,
+        },
+      }),
+      'a tool row': await $.ui.mount({
+        ...at,
+        component: 'ToolUse',
+        requestId: 'toolu_shown',
+        props: { ...CALL, tool_use_id: 'toolu_shown' },
+      }),
+    }
+
+    for (const [what, ui] of Object.entries(drawings)) {
+      expect([surface, what, faults(await ui.drawn())]).toEqual([surface, what, []])
+      await ui.unmount()
+    }
+  }
+})
+
+test('the safety check itself catches what broke the layout before', () => {
+  const stampLine = { type: 'Box', props: { flexDirection: 'row', justifyContent: 'flex-end' }, children: ['x'] }
+  const appRow = { type: 'engine', ref: 1 }
+  const column = (...children: unknown[]) => ({ type: 'Box', props: { flexDirection: 'column' }, children })
+
+  // Sound: the app's row alone, and the stamp's line above it.
+  expect(faults(appRow)).toEqual([])
+  expect(faults(column(stampLine, appRow))).toEqual([])
+  // The app's row in a padded Box of its own (the bubble went left and narrow).
+  expect(faults(column(stampLine, { type: 'Box', props: { paddingRight: 0.5 }, children: [appRow] })).length).toBeGreaterThan(0)
+  // The stamp pushed past the row's edge (its end was cut off).
+  expect(
+    faults(column({ ...stampLine, props: { ...stampLine.props, marginRight: -0.5 } }, appRow)).length,
+  ).toBeGreaterThan(0)
+  // No app's row at all (the message would vanish), or the outer Box a row.
+  expect(faults(column(stampLine)).length).toBeGreaterThan(0)
+  expect(faults({ type: 'Box', props: {}, children: [stampLine, appRow] }).length).toBeGreaterThan(0)
+})
+
+/** Every piece of text in a drawing, in the order drawn. */
+const texts = (node: unknown): string[] =>
+  typeof node === 'string' ? [node] : isElement(node) ? (node.children ?? []).flatMap(texts) : []
+
+test('a prompt another copy stamped, in this order or the earlier one, is left as it is', async ($, on) => {
+  on('session.info', () => ({ value: { transcriptPath: '/t.jsonl' } }))
+  on('fs.stat', () => ({ value: { kind: 'file', size: ROWS.length, mtimeMs: 0, isLink: false } }))
+  on('fs.read', () => ({ value: ROWS }))
+
+  // What sits beneath the plugin here stands for a second copy of it, nearer
+  // the app. It draws a prompt's stamp the way this version does, then the
+  // way versions up to 1.0.2 did (the name first).
+  let isEarlierOrder = false
+
+  on('ui.render', { component: 'UserMessage' }, async ($$, e, next) => {
+    const { Box, Text } = $$.ui.resolve(e)
+    const row = await next(e)
+    const time = local('39:00')
+
+    return (
+      <Box flexDirection="column">
+        <Box flexDirection="row" justifyContent="flex-end">
+          {isEarlierOrder ? (
+            <Text size="caption">
+              <Text weight="medium">You</Text>
+              <Text dimColor>{` · ${time}`}</Text>
+            </Text>
+          ) : (
+            <Text size="caption">
+              <Text dimColor>{time}</Text>
+              <Text dimColor>{' · '}</Text>
+              <Text weight="medium">You</Text>
+            </Text>
+          )}
+        </Box>
+        {row}
+      </Box>
+    )
+  })
+
+  for (const surface of SURFACES) {
+    for (const earlier of [false, true]) {
+      isEarlierOrder = earlier
+
+      const ui = await $.ui.mount({
+        plugin: 'promptime',
+        surface,
+        component: 'UserMessage',
+        requestId: PROMPT,
+        props: { text: 'hi', origin: { kind: 'sdk' }, isExpanded: true },
+      })
+
+      // The other copy's stamp is all the text there is: this copy added none.
+      expect([surface, earlier, texts(await ui.drawn()).join('')]).toEqual([
+        surface,
+        earlier,
+        earlier ? `You · ${local('39:00')}` : `${local('39:00')} · You`,
+      ])
+      await ui.unmount()
+    }
+  }
 })
