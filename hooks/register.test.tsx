@@ -61,6 +61,15 @@ function local(clock: string): string {
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`
 }
 
+/**
+ * Whether `path`, as the engine hands it to a hook beneath the plugin, is the
+ * file a test wrote as `written`. The tests write paths as "/work/s.jsonl".
+ * On Windows a hook is handed the same path spelled another way (comparing
+ * the whole text failed there, and only there), so a fake file system here
+ * compares the end of the path, with either slash.
+ */
+const isFile = (path: string, written: string) => path.replace(/\\/g, '/').endsWith(written)
+
 const SURFACES = ['desktop', 'terminal', 'vscode', 'mobile'] as const
 type Surface = (typeof SURFACES)[number]
 
@@ -267,7 +276,7 @@ test('the transcript is found again after the app moves the session to another f
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.info', () => ({ value: { transcriptPath: `${folder}/s.jsonl` } }))
   on('fs.stat', (_, e) => ({
-    value: { kind: 'file', size: e.path === '/work/s.jsonl' ? moved.length : 0, mtimeMs: 0, isLink: false },
+    value: { kind: 'file', size: isFile(e.path, '/work/s.jsonl') ? moved.length : 0, mtimeMs: 0, isLink: false },
   }))
   on('fs.read', () => ({ value: moved }))
 
@@ -289,17 +298,20 @@ test("a moved transcript is read on from where the reading stopped, another conv
   // The person cleared the conversation and asked again within that minute.
   const cleared = [prompt('22:20', NEXT), text('22:40', 'msg_cleared'), text('23:00', 'msg_later'), ''].join('\n')
   const files: Record<string, string> = { '/one/a.jsonl': begun, '/two/a.jsonl': grown, '/two/b.jsonl': cleared }
+  const written = (path: string) => Object.keys(files).find(file => isFile(path, file)) ?? path
   const reads: string[] = []
   let path = '/one/a.jsonl'
 
   on('session.info', () => ({ value: { transcriptPath: path } }))
-  on('fs.stat', (_, e) => ({ value: { kind: 'file', size: (files[e.path] ?? '').length, mtimeMs: 0, isLink: false } }))
+  on('fs.stat', (_, e) => ({
+    value: { kind: 'file', size: (files[written(e.path)] ?? '').length, mtimeMs: 0, isLink: false },
+  }))
   on('fs.read', (_, e) => {
     const from = e.offset ?? 0
 
-    reads.push(`${e.path} from ${from === 0 ? 'its start' : from === begun.length ? 'where it stopped' : from}`)
+    reads.push(`${written(e.path)} from ${from === 0 ? 'its start' : from === begun.length ? 'where it stopped' : from}`)
 
-    return { value: (files[e.path] ?? '').slice(from, from + (e.length ?? Infinity)) }
+    return { value: (files[written(e.path)] ?? '').slice(from, from + (e.length ?? Infinity)) }
   })
 
   expect(await ofReply($, 'desktop', 'msg_begun')).toBe(claude('20:30'))
