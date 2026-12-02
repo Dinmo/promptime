@@ -25,11 +25,13 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      # Node.js is here only for npm, which installs Claude Code (its package
+      # needs Node.js 22 or later). 'lts/*' is the newest long-term-support one.
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 'lts/*'
 
       - name: Install Claude Code
         run: npm install --global @anthropic-ai/claude-code
