@@ -40,8 +40,18 @@ jobs:
       - name: Validate the add-on
         run: claude plugin validate .
 
+      # GitHub shows a job's log to signed-in visitors only. When the tests fail,
+      # what they printed is also left as a note on the run, which anyone can read.
       - name: Run the add-on's tests
-        run: claude plugin test .
+        run: |
+          status=0
+          claude plugin test . > "$RUNNER_TEMP/tests.txt" 2>&1 || status=$?
+          cat "$RUNNER_TEMP/tests.txt"
+          if [ "$status" -ne 0 ]; then
+            note=$(grep -v '^(pass)' "$RUNNER_TEMP/tests.txt" | tr -d '\r' | sed -e 's/\x1b\[[0-9;]*m//g' -e 's/%/%25/g' | tail -c 3500 | awk '{ printf "%s%%0A", $0 }')
+            echo "::error title=The add-on's tests failed::$note"
+          fi
+          exit "$status"
 
       - name: Load it from a folder, as "Install by hand" says
         run: |
